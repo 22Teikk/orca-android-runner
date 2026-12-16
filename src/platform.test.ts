@@ -84,6 +84,27 @@ test('macOS resolves JetBrains Toolbox / Preview Android Studio JBR and falls ba
   })
 })
 
+test('macOS prefers the project jenv JDK over JAVA_HOME and Android Studio JBR', () => {
+  const jbrHome = '/Applications/Android Studio.app/Contents/jbr/Contents/Home'
+  const jenvJdk = '/Users/dev/.jenv/versions/openjdk64-17.0.15'
+  const jenvBin = '/opt/homebrew/bin/jenv'
+  let seenCwd: string | undefined
+  const host: Partial<PlatformHost> = {
+    ...createMockMacHost({
+      files: [jenvBin, `${jenvJdk}/bin/java`, `${jbrHome}/bin/java`],
+      env: { PATH: '/usr/bin', JAVA_HOME: jbrHome }
+    }),
+    execSyncText: (file, args, cwd) => {
+      seenCwd = cwd
+      return file === jenvBin && args[0] === 'javahome' ? jenvJdk : null
+    }
+  }
+  assert.deepEqual(resolveJavaHome('', host, '/work/app'), { javaHome: jenvJdk, source: 'jenv' })
+  assert.equal(seenCwd, '/work/app')
+  // Without a project dir (or without jenv installed) the old order still applies.
+  assert.equal(resolveJavaHome('', host).source, 'env')
+})
+
 test('macOS buildGradleEnv injects JAVA_HOME, ANDROID_HOME, and Homebrew PATH without duplicates', () => {
   const host = createMockMacHost({
     env: { PATH: '/usr/bin:/bin:/usr/local/bin' }

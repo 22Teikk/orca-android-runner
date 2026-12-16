@@ -13,7 +13,7 @@ export interface PlatformHost {
   existsSync: (p: string) => boolean
   readdirSync: (p: string) => string[]
   isExecutableSync: (p: string) => boolean
-  execSyncText: (file: string, args: string[]) => string | null
+  execSyncText: (file: string, args: string[], cwd?: string) => string | null
 }
 
 function defaultHost(): PlatformHost {
@@ -37,9 +37,10 @@ function defaultHost(): PlatformHost {
         return false
       }
     },
-    execSyncText: (file, args) => {
+    execSyncText: (file, args, cwd) => {
       try {
         const out = execFileSync(file, args, {
+          cwd,
           encoding: 'utf8',
           timeout: 3000,
           stdio: ['ignore', 'pipe', 'ignore'],
@@ -243,17 +244,33 @@ function collectMacSystemJvms(host: PlatformHost): string[] {
 
 export interface ResolvedJava {
   javaHome: string | null
-  source: 'setting' | 'env' | 'android-studio' | 'system' | 'none'
+  source: 'setting' | 'jenv' | 'env' | 'android-studio' | 'system' | 'none'
 }
 
 export function resolveJavaHome(
   settingJavaHome?: string,
-  overrides?: Partial<PlatformHost>
+  overrides?: Partial<PlatformHost>,
+  projectDir?: string
 ): ResolvedJava {
   const host = mergeHost(overrides)
 
   if (settingJavaHome && isValidJavaHome(settingJavaHome, host)) {
     return { javaHome: settingJavaHome.trim(), source: 'setting' }
+  }
+  // jenv honours the project's .java-version; GUI-launched apps never see the shell's JAVA_HOME.
+  const jenvBin =
+    projectDir && host.platform !== 'win32'
+      ? [
+          joinFor(host.platform, host.homeDir, '.jenv', 'bin', 'jenv'),
+          '/opt/homebrew/bin/jenv',
+          '/usr/local/bin/jenv'
+        ].find((p) => host.existsSync(p))
+      : undefined
+  if (jenvBin) {
+    const viaJenv = host.execSyncText(jenvBin, ['javahome'], projectDir)
+    if (isValidJavaHome(viaJenv, host)) {
+      return { javaHome: viaJenv.trim(), source: 'jenv' }
+    }
   }
   if (isValidJavaHome(host.env.JAVA_HOME, host)) {
     return { javaHome: host.env.JAVA_HOME!.trim(), source: 'env' }

@@ -211,7 +211,7 @@ export class AndroidRunnerEngine {
       this.setPhase('building', `Building ${opts.variant.name}...`)
       this.appendLog(`[Build] ${gradleArgs.join(' ')}`)
 
-      const buildEnv = this.prepareGradleEnv(opts.sdk, opts.javaHome)
+      const buildEnv = this.prepareGradleEnv(opts.sdk, opts.projectDir, opts.javaHome)
 
       const exitCode = await this.runGradleProcess(opts.projectDir, gradleArgs, buildEnv, controller.signal)
       if (controller.signal.aborted) {
@@ -338,7 +338,7 @@ export class AndroidRunnerEngine {
       const gradleArgs = [opts.variant.assembleTask, '--console=plain']
       this.appendLog(`[Assemble] ${gradleArgs.join(' ')}`)
 
-      const buildEnv = this.prepareGradleEnv(opts.sdk, opts.javaHome)
+      const buildEnv = this.prepareGradleEnv(opts.sdk, opts.projectDir, opts.javaHome)
 
       const exitCode = await this.runGradleProcess(opts.projectDir, gradleArgs, buildEnv, controller.signal)
       if (controller.signal.aborted) {
@@ -413,7 +413,7 @@ export class AndroidRunnerEngine {
       const gradleArgs = ['clean', '--console=plain']
       this.appendLog(`[Clean] ${gradleArgs.join(' ')}`)
 
-      const buildEnv = this.prepareGradleEnv(opts.sdk, opts.javaHome)
+      const buildEnv = this.prepareGradleEnv(opts.sdk, opts.projectDir, opts.javaHome)
 
       const exitCode = await this.runGradleProcess(opts.projectDir, gradleArgs, buildEnv, controller.signal)
       if (controller.signal.aborted) {
@@ -500,8 +500,8 @@ export class AndroidRunnerEngine {
     })
   }
 
-  private prepareGradleEnv(sdk: ResolvedSdk, settingJavaHome?: string): NodeJS.ProcessEnv {
-    const resolvedJava = resolveJavaHome(settingJavaHome)
+  private prepareGradleEnv(sdk: ResolvedSdk, projectDir: string, settingJavaHome?: string): NodeJS.ProcessEnv {
+    const resolvedJava = resolveJavaHome(settingJavaHome, undefined, projectDir)
     if (resolvedJava.javaHome && resolvedJava.source !== 'env') {
       this.appendLog(`[JDK] Using ${resolvedJava.javaHome} (${resolvedJava.source})`)
     }
