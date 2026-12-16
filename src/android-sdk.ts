@@ -528,6 +528,21 @@ export async function stopApp(sdk: ResolvedSdk, serial: string, appId: string): 
   await execFileText(sdk.adbPath, ['-s', serial, 'shell', 'am', 'force-stop', appId], { timeoutMs: 5000 })
 }
 
+export async function uninstallApp(sdk: ResolvedSdk, serial: string, appId: string): Promise<void> {
+  if (!sdk.adbPath) throw new Error('ADB not found; cannot uninstall app.')
+  if (!appId) throw new Error('Could not determine applicationId to uninstall.')
+  const res = await execFileText(sdk.adbPath, ['-s', serial, 'uninstall', appId], { timeoutMs: 30000 })
+  // adb prints "Success" on stdout and "Failure [DELETE_FAILED_...]" / "Unknown package" otherwise.
+  if (res.exitCode !== 0 || !/^Success/m.test(res.stdout)) {
+    const output = (res.stdout + res.stderr).trim()
+    // adb reports a package that is not installed as DELETE_FAILED_INTERNAL_ERROR.
+    if (output.includes('DELETE_FAILED_INTERNAL_ERROR')) {
+      throw new Error(`${appId} is not installed on this device (or cannot be removed).`)
+    }
+    throw new Error(output || `adb uninstall exited with ${res.exitCode}`)
+  }
+}
+
 export function launchDeviceMirror(sdk: ResolvedSdk, serial: string): boolean {
   if (!sdk.androidCliPath) return false
   const env: NodeJS.ProcessEnv = { ...process.env }

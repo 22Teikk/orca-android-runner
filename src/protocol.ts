@@ -66,6 +66,14 @@ declare module 'orca' {
     'runner.fixLocalProperties': {
       output: RunnerStatePayload
     }
+    /**
+     * Uninstall the selected variant's app from the selected online device (`adb uninstall`).
+     * The input is the exact target the user confirmed; the worker refuses if current state differs.
+     */
+    'runner.uninstall': {
+      input: { workspaceId: string; serial: string; appId: string }
+      output: { ok: boolean; message: string }
+    }
     /** Open Android CLI device hub mirroring window for selected online device. */
     'runner.mirror': {
       output: { ok: boolean; message: string }

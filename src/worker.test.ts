@@ -237,6 +237,15 @@ test('worker cleans project via Gradle wrapper and reports completion', async ()
     assert.ok(assembled.run.logs.some((l) => l.includes('[Assemble] :app:assembleAlphaDebug --console=plain')))
     assert.ok(assembled.run.logs.some((l) => l.includes('BUILD SUCCESSFUL')))
 
+    // A target that does not match the current selection must be refused before adb is reached.
+    const refused = await worker.request('runner.uninstall', {
+      workspaceId: 'someone-else',
+      serial: 'emulator-5554',
+      appId: 'com.example.demo.alpha'
+    })
+    assert.equal(refused.ok, false)
+    assert.match(refused.message, /nothing was removed/)
+
     // Verify command palette registrations work without throwing
     await worker.command('android-runner.clean')
     await worker.command('android-runner.stop')

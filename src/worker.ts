@@ -11,6 +11,7 @@ import {
   launchDeviceMirror,
   listAndroidDevices,
   resolveSdk,
+  uninstallApp,
   type AndroidDevice,
   type ResolvedSdk
 } from './android-sdk'
@@ -568,6 +569,36 @@ export default function activate(orca: OrcaWorkerApi): void {
     orca.panels.post('runner.state', payload)
     return payload
   })
+
+  async function triggerUninstall(target: {
+    workspaceId: string
+    serial: string
+    appId: string
+  }): Promise<{ ok: boolean; message: string }> {
+    const dev = devices.find((d) => d.id === selectedDeviceId)
+    const mod = projectInfo?.modules.find((m) => m.gradlePath === selectedModule) ?? projectInfo?.modules[0]
+    const variant = mod?.variants.find((v) => v.name === selectedVariant) ?? mod?.variants[0]
+    // Resolve from the selected variant only: engine.activeAppId can belong to a previous run.
+    const appId = variant?.applicationId
+    if (
+      !target?.workspaceId ||
+      target.workspaceId !== activeWorkspace.workspaceId ||
+      !dev?.online ||
+      dev.serial !== target.serial ||
+      !appId ||
+      appId !== target.appId
+    ) {
+      return { ok: false, message: 'Selection changed since you pressed Uninstall; nothing was removed.' }
+    }
+    try {
+      await uninstallApp(resolvedSdk, target.serial, appId)
+    } catch (err) {
+      return { ok: false, message: err instanceof Error ? err.message : String(err) }
+    }
+    return { ok: true, message: `Uninstalled ${appId} from ${dev.name}.` }
+  }
+
+  orca.panels.handle('runner.uninstall', async (input) => triggerUninstall(input))
 
   orca.panels.handle('runner.mirror', async () => {
     const dev = devices.find((d) => d.id === selectedDeviceId)
