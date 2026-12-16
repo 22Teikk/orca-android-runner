@@ -35,6 +35,8 @@ const noticeAtom = atom<string | null>(null)
 const pickerOpenAtom = atom('pickerOpen', false, { persist: 'plugin' })
 const deviceTabAtom = atom('deviceTab', 'devices', { persist: 'plugin' })
 const logsOpenAtom = atom('logsOpen', false, { persist: 'plugin' })
+// Key of the exact target the first press armed; the second press only fires when it still matches.
+const armedUninstallAtom = atom<string | null>(null)
 
 const PHASE_META: Record<
   RunPhase,
@@ -141,6 +143,23 @@ async function fixLocalProperties(): Promise<void> {
   try {
     const next = await plugin.request('runner.fixLocalProperties')
     set(stateAtom, next)
+  } catch (err) {
+    set(noticeAtom, err instanceof Error ? err.message : String(err))
+  }
+}
+
+async function uninstallApp(target: { workspaceId: string; serial: string; appId: string }): Promise<void> {
+  set(noticeAtom, null)
+  const key = `${target.workspaceId}|${target.serial}|${target.appId}`
+  // No dialog component exists, so the first press arms the button and the second one runs it.
+  if (read(armedUninstallAtom) !== key) {
+    set(armedUninstallAtom, key)
+    return
+  }
+  set(armedUninstallAtom, null)
+  try {
+    const res = await plugin.request('runner.uninstall', target)
+    set(noticeAtom, res.message)
   } catch (err) {
     set(noticeAtom, err instanceof Error ? err.message : String(err))
   }
@@ -279,6 +298,13 @@ export default function Panel() {
   const running = data.run.phase === 'running'
   const runBusy = busy && !cleaning && !assembling
   const live = busy || running
+  const uninstallTarget =
+    data.workspaceId && activeDevice?.online && activeDevice.serial && activeVariant?.applicationId
+      ? { workspaceId: data.workspaceId, serial: activeDevice.serial, appId: activeVariant.applicationId }
+      : null
+  const confirmUninstall =
+    uninstallTarget !== null &&
+    read(armedUninstallAtom) === `${uninstallTarget.workspaceId}|${uninstallTarget.serial}|${uninstallTarget.appId}`
 
   const physicalDevices = data.devices.filter((d) => !d.isEmulator)
   const emulators = data.devices.filter((d) => d.isEmulator)
@@ -468,6 +494,21 @@ export default function Panel() {
             onPress={() => void cleanProject()}
           >
             Clean Project
+          </Button>
+          <Button
+            size="sm"
+            variant={confirmUninstall ? 'solid' : 'outline'}
+            tone={confirmUninstall ? 'danger' : 'neutral'}
+            icon="remove"
+            tooltip={
+              !activeDevice?.online
+                ? 'Select an online device first'
+                : `Uninstall ${activeVariant?.applicationId ?? 'the app'} from ${activeDevice.name}; app data is deleted`
+            }
+            disabled={busy || !uninstallTarget}
+            onPress={() => uninstallTarget && void uninstallApp(uninstallTarget)}
+          >
+            {confirmUninstall ? 'Confirm uninstall?' : 'Uninstall App'}
           </Button>
           <Button
             size="sm"
