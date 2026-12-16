@@ -89,6 +89,43 @@ test('parses flavors, variants, applicationId, and launcher activity', () => {
   }
 })
 
+test('merges repeated productFlavors blocks across flavor dimensions', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'orca-android-runner-multi-'))
+  try {
+    fs.writeFileSync(path.join(dir, 'settings.gradle.kts'), 'include(":app")\n', 'utf8')
+    fs.mkdirSync(path.join(dir, 'app'), { recursive: true })
+    fs.writeFileSync(
+      path.join(dir, 'app', 'build.gradle.kts'),
+      `
+plugins { alias(libs.plugins.android.application) }
+android {
+  namespace = "com.example.demo"
+  flavorDimensions += "environment"
+  flavorDimensions += "emvConfig"
+  productFlavors {
+    create("normal") { dimension = "emvConfig" }
+    create("brandTest") { dimension = "emvConfig" }
+  }
+  defaultConfig { applicationId = "com.example.demo" }
+  productFlavors {
+    create("dev") {
+      dimension = "environment"
+      applicationId = "com.example.demo.dev"
+    }
+    create("prod") { dimension = "environment" }
+  }
+}
+`,
+      'utf8'
+    )
+    const names = inspectAndroidProject(dir).modules[0].variants.map((v) => v.name)
+    assert.deepEqual(names, ['devNormalDebug', 'devBrandTestDebug', 'prodNormalDebug', 'prodBrandTestDebug', 'devNormalRelease', 'devBrandTestRelease', 'prodNormalRelease', 'prodBrandTestRelease'])
+    assert.equal(inspectAndroidProject(dir).modules[0].variants[1].assembleTask, ':app:assembleDevBrandTestDebug')
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
+
 test('worker discovers focused Android workspace and persists variant selection', async () => {
   const dir = createSampleAndroidRepo()
   try {
