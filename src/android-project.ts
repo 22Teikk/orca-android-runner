@@ -89,21 +89,32 @@ export function writeLocalPropertiesSdkDir(projectDir: string, sdkDir: string): 
   }
 }
 
-/** Extract the brace-balanced body of a named block like `productFlavors { ... }`. */
-function extractBlock(src: string, blockName: string): string | null {
+/** Extract the brace-balanced body of every block with the given name, in source order. */
+function extractAllBlocks(src: string, blockName: string): string[] {
   const regex = new RegExp(`\\b${blockName}\\s*\\{`, 'g')
-  const match = regex.exec(src)
-  if (!match) return null
-  let depth = 1
-  let i = match.index + match[0].length
-  const start = i
-  while (i < src.length && depth > 0) {
-    const ch = src[i]
-    if (ch === '{') depth++
-    else if (ch === '}') depth--
-    i++
+  const bodies: string[] = []
+  let match: RegExpExecArray | null
+  while ((match = regex.exec(src)) !== null) {
+    let depth = 1
+    let i = match.index + match[0].length
+    const start = i
+    while (i < src.length && depth > 0) {
+      const ch = src[i]
+      if (ch === '{') depth++
+      else if (ch === '}') depth--
+      i++
+    }
+    if (depth !== 0) break
+    bodies.push(src.slice(start, i - 1))
+    regex.lastIndex = i
   }
-  return depth === 0 ? src.slice(start, i - 1) : null
+  return bodies
+}
+
+/** Join every block of that name: Gradle merges repeated `productFlavors { }` / `buildTypes { }` blocks. */
+function extractMergedBlock(src: string, blockName: string): string | null {
+  const bodies = extractAllBlocks(src, blockName)
+  return bodies.length > 0 ? bodies.join('\n') : null
 }
 
 /** Extract named child blocks inside a parent block (supports both Kotlin DSL and Groovy DSL). */
@@ -234,8 +245,8 @@ function parseModule(projectDir: string, gradlePath: string): AndroidModule | nu
   const clean = stripComments(buildText)
   if (!isApplicationBuildGradle(clean)) return null
 
-  const androidBlock = extractBlock(clean, 'android') ?? clean
-  const defaultConfigBlock = extractBlock(androidBlock, 'defaultConfig') ?? ''
+  const androidBlock = extractAllBlocks(clean, 'android')[0] ?? clean
+  const defaultConfigBlock = extractAllBlocks(androidBlock, 'defaultConfig')[0] ?? ''
   const namespace = matchStringProp(androidBlock, 'namespace') ?? ''
   const defaultApplicationId = matchStringProp(defaultConfigBlock, 'applicationId') ?? namespace
 
@@ -258,7 +269,7 @@ function parseModule(projectDir: string, gradlePath: string): AndroidModule | nu
     applicationId: string | null
     applicationIdSuffix: string | null
   }
-  const flavorsBlock = extractBlock(androidBlock, 'productFlavors')
+  const flavorsBlock = extractMergedBlock(androidBlock, 'productFlavors')
   const flavors: FlavorDef[] = []
   if (flavorsBlock) {
     for (const child of extractNamedChildBlocks(flavorsBlock)) {
@@ -282,7 +293,7 @@ function parseModule(projectDir: string, gradlePath: string): AndroidModule | nu
     ['debug', { name: 'debug', applicationIdSuffix: null }],
     ['release', { name: 'release', applicationIdSuffix: null }]
   ])
-  const buildTypesBlock = extractBlock(androidBlock, 'buildTypes')
+  const buildTypesBlock = extractMergedBlock(androidBlock, 'buildTypes')
   if (buildTypesBlock) {
     for (const child of extractNamedChildBlocks(buildTypesBlock)) {
       buildTypesMap.set(child.name, {
